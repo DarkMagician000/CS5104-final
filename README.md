@@ -64,6 +64,7 @@ scripts/bench.py         make bench → results/
 scripts/delay.sh         bật/tắt trễ 30 ms (tc netem trong container tayninh)
 scripts/entry.py         giao diện nhập liệu (:8080)
 scripts/dashboard.py     dashboard (:8090)
+scripts/watch_sql.sh     xem trực tiếp câu SQL đến từng trạm khi demo (`make watch-sql`)
 results/                 results.csv, EXPLAIN Q1–Q5, số liệu N1/N4/N5
 ```
 
@@ -168,6 +169,7 @@ make dash           # dashboard            http://192.168.80.201:8090
 | `entry` | A | giao diện nhập liệu, cổng 8080 |
 | `dash` | A | dashboard, cổng 8090 |
 | `site-down SITE=hcm` / `site-up SITE=hcm` | máy chứa trạm (hcm: máy B) | tắt/bật container của trạm, dùng cho D8 |
+| `watch-sql SITE=hcm` / `watch-sql-off SITE=hcm` | máy chứa trạm | xem trực tiếp SQL đến trạm (ẩn nhịp poll dashboard; `Ctrl+C` tự tắt log; thêm `ALL=1` để hiện hết) |
 | `all` | A | dựng toàn bộ sau khi B, C đã chạy `make up` |
 | `down MACHINE=A\|B\|C` | máy tương ứng | xoá container **và volume dữ liệu** |
 

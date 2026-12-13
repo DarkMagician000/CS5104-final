@@ -45,6 +45,7 @@ Các thành phần hạ tầng và vận hành chính:
 | `delay-on` / `delay-off` | A | Bật/tắt trễ 30 ms bằng `tc netem` tới các cổng trạm xa |
 | `entry`, `dash` | A | Khởi động giao diện nhập liệu (`:8080`) và dashboard (`:8090`) |
 | `site-down SITE=x` / `site-up SITE=x` | Máy chứa trạm `x` | Dừng/bật container `final_<x>` (chờ `healthy` ≤ 60 s) phục vụ D8 |
+| `watch-sql SITE=x` / `watch-sql-off SITE=x` | Máy chứa trạm `x` | Xem live câu SQL đến trạm `x` (kèm IP máy gọi, ẩn nhịp poll dashboard; `Ctrl+C` tự tắt log) |
 | `all` | A | Dựng trọn chu trình từ máy sạch sau khi B, C đã chạy `make up` |
 
 - **Phương án dự phòng mạng cho buổi bảo vệ:** vì Wi-Fi trường thường chặn giao tiếp ngang hàng giữa máy khách, 3 laptop kết nối qua **điểm phát Wi-Fi của điện thoại** (tắt VPN, mở tường lửa cổng `5434` trên máy B, `5435` trên máy C, và `5433/5436/5437/8080/8090` trên máy A). Image Docker được build sẵn trước buổi bảo vệ để không phụ thuộc Internet.
@@ -198,7 +199,7 @@ Mở sẵn trên máy A trước khi bắt đầu demo:
 - Terminal 1: `make dash` → trình duyệt mở `http://<IP-A>:8090` (xếp nửa màn hình).
 - Terminal 2: `make entry` → trình duyệt mở `http://<IP-A>:8080` (xếp nửa màn hình còn lại).
 - Terminal 3 (máy A): dùng để chạy nhanh Q1, Q2, Q3 và `make check`.
-- Terminal máy B: đứng sẵn trong thư mục repo để chạy `make site-down SITE=hcm` và `make site-up SITE=hcm`.
+- Terminal máy B: đứng sẵn trong thư mục repo để chạy `make site-down SITE=hcm` và `make site-up SITE=hcm`. (Tuỳ chọn rất trực quan cho D3, D4, D6, D7: mở thêm 1 terminal trên máy B chạy `make watch-sql SITE=hcm` và trên máy C chạy `make watch-sql SITE=cantho` để hiện live từng câu SQL từ máy A bắn sang kèm IP máy gọi — Q1 sẽ im lặng hoàn toàn, còn Q2/Q3/D7 hiện ngay câu lệnh; nhấn `Ctrl+C` trước khi chạy `make bench` để tự tắt log.)
 
 Lệnh tiện dùng trên Terminal 3 (máy A):
 

@@ -1,4 +1,4 @@
-.PHONY: all wait site-down site-up
+.PHONY: all wait site-down site-up watch-sql watch-sql-off
 
 all:
 	$(MAKE) up MACHINE=A
@@ -22,3 +22,9 @@ site-down site-up:
 	  for ((i=0; i<60; i++)); do \
 	    [[ $$(docker inspect -f '{{.State.Health.Status}}' "$$container") != healthy ]] || exit 0; sleep 1; \
 	  done; echo "$$container not healthy after 60 seconds" >&2; exit 1; fi
+
+watch-sql:
+	bash scripts/watch_sql.sh on "$$SITE" $(if $(ALL),--all,)
+
+watch-sql-off:
+	bash scripts/watch_sql.sh off "$$SITE"
