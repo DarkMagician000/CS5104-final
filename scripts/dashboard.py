@@ -441,7 +441,8 @@ def selftest() -> None:
     assert NEW_ROWS["prescription"] == "prescription_id > 200000"
     assert all(NEW_ROWS[table] == "visit_id > 80000" for table in TABLES[5:])
     deployed = load_config(Path(__file__).resolve().parents[1] / "deploy.toml")
-    assert all(site["machine"] in {"A", "B", "C"} for site in deployed["sites"].values())
+    assert all(site["machine"] in {"A", "B"} for site in deployed["sites"].values())
+    assert deployed["sites"]["cantho"]["machine"] == "B"
     print("Selftest: PASS (events, comparisons, freshness, retention; no database)")
 
 

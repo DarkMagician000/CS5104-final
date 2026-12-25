@@ -23,9 +23,10 @@ done
         cat <<SQL
 DROP SCHEMA IF EXISTS $site CASCADE;
 DROP SERVER IF EXISTS $site CASCADE;
+-- Báo lỗi sớm khi trạm xa tắt và Docker Desktop trên Windows âm thầm bỏ gói TCP.
 CREATE SERVER $site FOREIGN DATA WRAPPER postgres_fdw
     OPTIONS (host :'${site}_host', port :'${site}_port', dbname 'hospital',
-             fetch_size '10000', async_capable 'true');
+             fetch_size '10000', async_capable 'true', tcp_user_timeout '3000');
 CREATE USER MAPPING FOR postgres SERVER $site OPTIONS (user 'postgres');
 CREATE SCHEMA $site;
 IMPORT FOREIGN SCHEMA public FROM SERVER $site INTO $site;

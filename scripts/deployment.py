@@ -1,4 +1,4 @@
-"""Resolve the lab endpoints from the three machine addresses."""
+"""Resolve the lab endpoints from the two machine addresses."""
 import ipaddress
 from pathlib import Path
 import subprocess

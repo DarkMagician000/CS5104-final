@@ -29,7 +29,7 @@ services:
     volumes: ["hcm_data:/var/lib/postgresql"]
   cantho:
     <<: *postgres
-    profiles: [C]
+    profiles: [B]
     container_name: final_cantho
     ports: ["5435:5432"]
     volumes: ["cantho_data:/var/lib/postgresql"]

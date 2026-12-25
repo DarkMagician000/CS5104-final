@@ -11,11 +11,11 @@ export PY
 .PHONY: up down data load test setup ip
 
 up:
-	@case "$(MACHINE)" in A|B|C) ;; *) echo 'MACHINE must be A, B or C' >&2; exit 2 ;; esac
+	@case "$(MACHINE)" in A|B) ;; *) echo 'MACHINE must be A or B' >&2; exit 2 ;; esac
 	docker compose --profile $(MACHINE) up -d --build --wait
 
 down:
-	@case "$(MACHINE)" in A|B|C) ;; *) echo 'MACHINE must be A, B or C' >&2; exit 2 ;; esac
+	@case "$(MACHINE)" in A|B) ;; *) echo 'MACHINE must be A or B' >&2; exit 2 ;; esac
 	@echo 'Removing project containers and data volumes on machine $(MACHINE).'
 	docker compose --profile $(MACHINE) down -v
 
