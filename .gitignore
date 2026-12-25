@@ -1,6 +1,7 @@
 data/
 CS5104_Project_DataGen/*/output/
 *.pdf
+!docs/bao-cao/bao-cao.pdf
 __pycache__/
 CS5104_Project_DataGen/de0[2-8]_*/
 
