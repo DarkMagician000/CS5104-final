@@ -1,7 +1,7 @@
 # Hồ sơ khám bệnh liên tỉnh — CSDL phân tán 4 trạm
 
 CS5104 Cơ sở dữ liệu nâng cao — project cuối kỳ, **Đề 1** (seed 731905, k = 4 trạm).
-Hệ dựng trên PostgreSQL 18 (Docker), 3 máy LAN. Trạm trung tâm `tayninh` dùng `postgres_fdw` để trả lời Q1–Q5.
+Hệ dựng trên PostgreSQL 18 (Docker), 2 máy nối LAN. Trạm trung tâm `tayninh` dùng `postgres_fdw` để trả lời Q1–Q5.
 
 Thiết kế chi tiết và lập luận: [`docs/design.html`](docs/design.html). Nhật ký quyết định: [`NOTES.md`](NOTES.md).
 
@@ -23,11 +23,10 @@ Thiết kế chi tiết và lập luận: [`docs/design.html`](docs/design.html)
 
 ## 2. Triển khai
 
-| Máy | IP | Trạm (cổng) |
+| Máy | IP trong `deploy.toml` | Trạm (cổng) |
 |---|---|---|
-| A | 192.168.80.201 | `tayninh` trung tâm (5433), `dongnai` (5436), `ref` CSDL đối chứng (5437), giao diện :8080, dashboard :8090 |
-| B | 192.168.80.202 | `hcm` (5434) |
-| C | 192.168.80.203 | `cantho` (5435) |
+| A (macOS) | `[machines.A]` | `tayninh` trung tâm (5433), `dongnai` (5436), `ref` CSDL đối chứng (5437), giao diện :8080, dashboard :8090 |
+| B (Windows) | `[machines.B]` | `hcm` (5434), `cantho` (5435) |
 
 Ánh xạ trạm → máy/cổng nằm trong [`deploy.toml`](deploy.toml). Cổng 5432 để trống, vì nhiều máy đã cài sẵn PostgreSQL ở cổng này.
 
@@ -38,7 +37,7 @@ Cách chạy nhiều máy theo **Phụ lục B Tập 2 / `cs5104_labs/lan`**:
 
 **Đổi máy / đổi IP:**
 - Chạy `make ip` trên từng máy để xem IP.
-- Sửa **3 dòng** `ip` trong `[machines.A/B/C]` của `deploy.toml`. Nội dung file phải giống nhau trên cả 3 máy.
+- Sửa **2 dòng** `ip` trong `[machines.A/B]` của `deploy.toml`. Nội dung file phải giống nhau trên cả 2 máy.
 - Mọi script đều tra IP qua `machine`.
 - Đổi IP xong thì chạy lại `make all` trên máy A.
 - Nếu đổi **cổng** thì sửa `port` trong `deploy.toml` và `ports` trong `docker-compose.yml`.
@@ -47,7 +46,7 @@ Cấu trúc thư mục:
 
 ```
 deploy.toml              trạm → máy, IP, cổng
-docker-compose.yml       5 dịch vụ PostgreSQL 18 (+iproute2 cho tc netem), profile A/B/C
+docker-compose.yml       5 dịch vụ PostgreSQL 18 (+iproute2 cho tc netem), profile A/B
 docker/Dockerfile        postgres:18 + iproute2
 Makefile, mk/*.mk        các lệnh make
 sql/schema_central.sql   lược đồ tập trung (đúng sơ đồ đề, dùng cho cả ref và 4 trạm)
@@ -77,12 +76,12 @@ Môi trường giống phần *Mở đầu* của Tập 2.
   - macOS: Docker Desktop hoặc OrbStack.
   - Windows: WSL2 Ubuntu + Docker Desktop (bật *WSL integration*). Mọi lệnh chạy trong cửa sổ Ubuntu.
   - Linux: user thuộc nhóm `docker`.
-- Máy B, C **chỉ cần những thứ trên**, không cần Python.
+- Máy B **chỉ cần những thứ trên**, không cần Python.
 
 **Máy A cần thêm Python ≥ 3.11.** Chạy `make setup` một lần để tạo `.venv` có `psycopg`. Không cần cài `psql`, vì script chạy `psql` bên trong container.
 
 **Mạng** (Phụ lục B, B.1):
-- Cả 3 máy vào cùng một mạng.
+- Cả 2 máy vào cùng một mạng.
 - Wi-Fi trường thường chặn các máy nói chuyện với nhau. Dùng **điểm phát Wi-Fi của điện thoại** hoặc router riêng. Đây cũng là phương án dự phòng mạng mà đề yêu cầu.
 - Tắt VPN.
 - Kiểm tra bằng `ping <IP>`.
@@ -94,8 +93,7 @@ Môi trường giống phần *Mở đầu* của Tập 2.
 
   | Máy | Cổng |
   |---|---|
-  | B | 5434 |
-  | C | 5435 |
+  | B | 5434, 5435 |
   | A | 5433, 5436, 5437, 8080, 8090 |
 
 > **Bảo mật:** các container dùng `POSTGRES_HOST_AUTH_METHOD=trust` (khuôn của `cs5104_labs/lan`). Chỉ chạy trong mạng riêng của nhóm, không chạy trên Wi-Fi công cộng.
@@ -104,13 +102,13 @@ Môi trường giống phần *Mở đầu* của Tập 2.
 
 ### Cách 1 — dùng `make all`
 
-Trên **cả 3 máy**: clone repo và sửa 3 dòng `ip` trong `deploy.toml`.
+Trên **cả 2 máy**: clone repo và sửa 2 dòng `ip` trong `deploy.toml`.
 
 ```bash
 git clone <repo> cs5104_final && cd cs5104_final
 ```
 
-Trên máy B chạy `make up MACHINE=B`, trên máy C chạy `make up MACHINE=C`.
+Trên máy B chạy `make up MACHINE=B`.
 
 Trên máy A:
 
@@ -128,8 +126,9 @@ make all
 
 | Môi trường | Thời gian | `make check` |
 |---|---|---|
-| 3 máy lab | ~52 s | 124 PASS |
-| 1 Mac giả lập 3 máy | 37 s | 124 PASS |
+| **2 máy qua Wi-Fi + NetBird (2026-12-24)** | ~66 s | 124 PASS |
+| 2 máy khác mạng, nối qua VPN (2026-12-22) | ~4 phút 10 s | 124 PASS |
+| 3 máy lab, bố trí cũ | ~52 s | 124 PASS |
 
 **Lệnh này nạp lại dữ liệu gốc, nên các dòng nhập tay sẽ mất.**
 
@@ -139,24 +138,23 @@ make all
 
 ```bash
 # trên máy B:  make up MACHINE=B
-# trên máy C:  make up MACHINE=C
 # trên máy A:
 make up MACHINE=A   # tayninh, dongnai, ref
-make wait           # chờ B, C trả lời qua IP
+make wait           # chờ B trả lời qua IP
 make data           # chạy bộ sinh: data/lab/*.csv (bỏ qua nếu đã có)
 make load           # nạp ref + chia mảnh vào 4 trạm + CHECK/sequence (~15 s)
 make link           # postgres_fdw + view all_* ở tayninh
 make check          # 3 quy tắc, PK/FK, jsonb ↔ quan hệ, Q1–Q5 = ref
 make bench          # đo Q1–Q5 không trễ / trễ 30 ms → results/
-make entry          # giao diện nhập liệu  http://192.168.80.201:8080
-make dash           # dashboard            http://192.168.80.201:8090
+make entry          # giao diện nhập liệu  http://<IP máy A>:8080
+make dash           # dashboard            http://<IP máy A>:8090
 ```
 
 ### Các lệnh make
 
 | Lệnh | Chạy ở | Việc |
 |---|---|---|
-| `up MACHINE=A\|B\|C` | máy tương ứng | build image, bật các trạm của máy |
+| `up MACHINE=A\|B` | máy tương ứng | build image, bật các trạm của máy |
 | `ip` | mọi máy | in IP LAN của máy để điền `deploy.toml` |
 | `setup` | A | tạo `.venv` (Python ≥ 3.11) + `psycopg` |
 | `wait` | A | chờ mọi trạm sẵn sàng qua IP (tối đa 120 s) |
@@ -168,10 +166,10 @@ make dash           # dashboard            http://192.168.80.201:8090
 | `delay-on` / `delay-off` | A | thêm/bỏ 30 ms cho gói từ trung tâm tới trạm xa (`tc netem`) |
 | `entry` | A | giao diện nhập liệu, cổng 8080 |
 | `dash` | A | dashboard, cổng 8090 |
-| `site-down SITE=hcm` / `site-up SITE=hcm` | máy chứa trạm (hcm: máy B) | tắt/bật container của trạm, dùng cho D8 |
+| `site-down SITE=hcm` / `site-up SITE=hcm` | máy chứa trạm (hcm, cantho: máy B) | tắt/bật container của trạm, dùng cho D8 |
 | `watch-sql SITE=hcm` / `watch-sql-off SITE=hcm` | máy chứa trạm | xem trực tiếp SQL đến trạm (ẩn nhịp poll dashboard; `Ctrl+C` tự tắt log; thêm `ALL=1` để hiện hết) |
-| `all` | A | dựng toàn bộ sau khi B, C đã chạy `make up` |
-| `down MACHINE=A\|B\|C` | máy tương ứng | xoá container **và volume dữ liệu** |
+| `all` | A | dựng toàn bộ sau khi B đã chạy `make up` |
+| `down MACHINE=A\|B` | máy tương ứng | xoá container **và volume dữ liệu** |
 
 ## 5. Kịch bản demo D1–D8
 
@@ -193,6 +191,8 @@ make dash           # dashboard            http://192.168.80.201:8090
 Kết quả đo nằm trong [`results/`](results/):
 
 - `results.csv`: Q1–Q5 × trễ 0/30 ms. Gồm trung vị, 5 lần đo, số trạm chạm, số dòng qua mạng.
+- `n3_4runs.csv`: bốn lượt `make bench` ngày 2026-12-24, nguồn của Bảng N3 trong báo cáo.
+- `n3_extra.csv`: Q3 với 0–3 trạm xa và ba cách viết Q2. `n3_rtt.csv`: một vòng khứ hồi khi tắt/bật trễ. `n3_tach.csv`: Q3 không rời máy A, để tách ảnh hưởng của mạng.
 - `explain/`: EXPLAIN (ANALYZE, VERBOSE) của Q1–Q5.
 - `n1_fragments.csv`: số dòng mỗi mảnh.
 - `n4_crossregion.csv`: tỉ lệ dòng liên vùng.

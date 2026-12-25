@@ -1,5 +1,7 @@
 # ĐỀ 1: HỒ SƠ KHÁM BỆNH LIÊN TỈNH
 
+> **Bản nháp cũ (3 máy, số đo 2026-11-17).** Hệ nay chạy trên 2 máy và đã đo lại ngày 24–25/12/2026. Số liệu và cách giải thích chính thức nằm ở [`bao-cao/bao-cao.pdf`](bao-cao/bao-cao.pdf); riêng N3: mỗi vòng tăng 35 ms, 13 vòng ≈ 455 ms, không còn là 390 ms.
+
 **THIẾT KẾ PHÂN TÁN**
 
 CS5104 · Project cuối kỳ · k = 4 trạm PostgreSQL 18 · seed 731905

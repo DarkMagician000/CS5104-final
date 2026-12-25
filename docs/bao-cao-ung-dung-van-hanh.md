@@ -1,5 +1,7 @@
 # TV3 — Ứng dụng & vận hành (bản nháp)
 
+> **Bản nháp cũ (3 máy, số đo 2026-11-17).** Hệ nay chạy trên 2 máy và đã đo lại ngày 24–25/12/2026. Số liệu và cách giải thích chính thức nằm ở [`bao-cao/bao-cao.pdf`](bao-cao/bao-cao.pdf); riêng N3: mỗi vòng tăng 35 ms, 13 vòng ≈ 455 ms, không còn là 390 ms.
+
 Gồm 4 phần (cùng khuôn với bản nháp TV2):
 - **A. Nội dung đưa vào báo cáo PDF** (~3 trang): triển khai & tự động hoá (`make all`, Docker, `tc netem`), giao diện nhập liệu, dashboard theo dõi, giải thích **N4** và **N5** theo đúng Mục 4–6 của đề.
 - **B. Dàn ý slide phần TV3 & khung ghép slide chung** · **C. Kịch bản demo D7–D8** · **D. Câu hỏi vấn đáp phần TV3** — **chỉ để chuẩn bị trình bày/bảo vệ, không đưa vào PDF**.

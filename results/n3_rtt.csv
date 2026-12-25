@@ -1,0 +1,8 @@
+# select 1 qua psql tu container tayninh, n=100 moi dong, trung vi ms. Do 2026-12-24 tren hai may. delay.sh dat netem 30 ms.
+luot,tram,tre0_ms,tre30_ms
+1,dongnai,0.216,35.185
+1,hcm,5.911,40.755
+1,cantho,5.919,40.838
+2,dongnai,0.216,34.961
+2,hcm,5.997,40.544
+2,cantho,5.856,40.637

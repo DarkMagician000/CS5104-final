@@ -1,0 +1,334 @@
+% Biên dịch: tectonic bao-cao.tex   (hoặc xelatex, chạy 2 lần)
+\documentclass[11pt,a4paper]{article}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setmonofont{Menlo}[Scale=0.8]
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,array,enumitem,caption,subcaption,float,xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\definecolor{ttu}{HTML}{0B6B3A}
+\definecolor{nhat}{HTML}{E8F2EC}
+\definecolor{cam}{HTML}{C8551B}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries\color{ttu}}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{9pt}{4pt}
+\titlespacing*{\subsection}{0pt}{7pt}{3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlist{nosep,leftmargin=1.4em}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\refname}{\color{ttu}8.\hspace{0.5em}Tài liệu tham khảo}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\ma}[1]{\texttt{#1}}
+\emergencystretch=2em
+
+\begin{document}
+
+\begin{minipage}{0.16\textwidth}\includegraphics[width=\linewidth]{hinh/logo.png}\end{minipage}\hfill
+\begin{minipage}{0.81\textwidth}
+{\small Trường Đại học Tân Tạo \textbullet{} CS5104 — Hệ cơ sở dữ liệu nâng cao \textbullet{} Project nhóm cuối kỳ}\\[3pt]
+{\Large\bfseries\color{ttu} Đề 1. Hồ sơ khám bệnh liên tỉnh trên 4 trạm PostgreSQL}\\[4pt]
+{\small \textbf{Nhóm 4:} Nguyễn Hoài Duy (MSSV: \hspace{1.6cm}), Hồ Thị Yến Oanh (2632014), Võ Quốc Huy (2532012)\\
+\textbf{Giảng viên:} TS. Cao Tiến Dũng \quad \textbf{Lớp:} Thạc sĩ Khoa học máy tính\\
+\textbf{Mã nguồn:} \url{https://github.com/DarkMagician000/CS5104-final}, tag \ma{final}}
+\end{minipage}
+
+\vspace{4pt}{\color{ttu}\hrule height 0.8pt}\vspace{2pt}
+
+\section{Tóm tắt}
+Nhóm chia một CSDL hồ sơ khám bệnh tập trung (10 bảng, 476.885 dòng, seed 731905) ra bốn trạm PostgreSQL~18 đặt trên hai máy nối mạng. Bệnh nhân được chia theo tỉnh cư trú, và toàn bộ hồ sơ của một người nằm cùng trạm với người đó. Trạm trung tâm \ma{tayninh} trả lời năm truy vấn của đề qua \ma{postgres\_fdw}. Trên hai máy, một lệnh \ma{make all} dựng xong hệ và cả 124 phép kiểm tra đều đạt; Q1--Q5 cho kết quả giống hệt CSDL đối chứng. Khi thêm trễ mạng 30~ms, Q1 không đổi (2,4 và 2,3~ms), còn Q2 và Q3 chậm thêm lần lượt khoảng 400 và 485~ms.
+
+\section{Thiết kế phân tán}
+\subsection{Cách chia từng bảng}
+Nguyên tắc chung là \textbf{hồ sơ đi theo người bệnh}. Bảng~\ref{tab:chia} tóm tắt cách chia, Hình~\ref{fig:chuoi} cho thấy chuỗi dẫn xuất.
+
+\begin{table}[H]\centering\small
+\caption{Cách chia mười bảng của lược đồ tập trung}\label{tab:chia}
+\begin{tabularx}{\textwidth}{@{}l l Y r@{}}
+\toprule
+Bảng & Cách chia & Vị từ hoặc bảng chủ & Số dòng \\ \midrule
+\ma{patient} & ngang chính & \ma{home\_province} = tên trạm & 20.000 \\
+\ma{visit} & ngang dẫn xuất & \ma{patient}, qua \ma{patient\_id} & 80.000 \\
+\ma{prescription} & ngang dẫn xuất & \ma{visit}, qua \ma{visit\_id} & 200.000 \\
+\ma{visit\_cardio}, \ma{visit\_eye}, \ma{visit\_blood} & ngang dẫn xuất & \ma{visit}, qua \ma{visit\_id} & 35.943 / 28.068 / 15.989 \\
+\ma{visit\_eye\_diagnosis}, \ma{visit\_blood\_test} & ngang dẫn xuất & \ma{visit\_eye}, \ma{visit\_blood} & 56.118 / 40.237 \\
+\ma{hospital}, \ma{drug} & sao chép & có đủ ở cả 4 trạm & 30 / 500 \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\footnotesize\ttfamily,>=Latex,
+  b/.style={draw=ttu,fill=nhat,rounded corners=2pt,minimum height=5.5mm,inner xsep=4pt},
+  r/.style={draw=cam,fill=cam!10,rounded corners=2pt,minimum height=5.5mm,inner xsep=4pt}]
+\node[b](p){patient};
+\node[b,right=11mm of p](v){visit};
+\node[b,right=16mm of v,yshift=10.5mm](c){visit\_cardio};
+\node[b,right=16mm of v,yshift=3.5mm](e){visit\_eye};
+\node[b,right=16mm of v,yshift=-3.5mm](bl){visit\_blood};
+\node[b,right=16mm of v,yshift=-10.5mm](pr){prescription};
+\node[b,right=12mm of e](ed){visit\_eye\_diagnosis};
+\node[b,right=12mm of bl](bt){visit\_blood\_test};
+\draw[->](p)--(v);\foreach \x in {c,e,bl,pr}\draw[->](v.east)--(\x.west);
+\draw[->](e)--(ed);\draw[->](bl)--(bt);
+\node[r,below=8mm of p.south west,anchor=north west](h){hospital, drug: sao chép};
+\end{tikzpicture}
+\caption{Chuỗi phân mảnh dẫn xuất. Mũi tên đi từ bảng chủ sang bảng con; cha và con luôn cùng trạm.}\label{fig:chuoi}
+\end{figure}
+
+\textbf{Vì sao \ma{visit} chia theo bệnh nhân, không theo bệnh viện.} Một lượt khám có hai tỉnh: tỉnh cư trú của bệnh nhân và tỉnh của bệnh viện. Hai tỉnh này khác nhau ở 5.724 lượt (7,16\%). Nhóm đã đếm hệ quả của từng cách:
+
+\begin{table}[H]\centering\small
+\caption{So sánh hai cách chia \ma{visit}}\label{tab:sosanh}
+\begin{tabularx}{\textwidth}{@{}Y Y Y@{}}
+\toprule
+ & Theo tỉnh cư trú (chọn) & Theo tỉnh bệnh viện \\ \midrule
+Q1 (1.464 lượt) & cả 1.464 lượt ở \ma{tayninh} & 105 lượt nằm ở trạm khác, vi phạm ràng buộc 3 \\
+Khoá ngoại \ma{visit.patient\_id} & luôn cục bộ & 5.724 khoá trỏ sang trạm khác \\
+Q4, Q5 (7.516 bệnh nhân) & mỗi người ở đúng một trạm & 248 người bị đếm ở nhiều trạm \\
+Q3 (1.436 lượt) & phải hỏi cả 4 trạm & chạy trọn tại \ma{tayninh} \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+Cái giá của lựa chọn này là Q3 phải đi qua mạng. Nhóm chấp nhận vì bốn truy vấn còn lại đều nối \ma{visit} với \ma{patient}, đúng tiêu chí chọn bảng chủ của giáo trình~\cite[§2.4]{gt}.
+
+\textbf{Không chia dọc.} Bốn tỉnh có cùng nghiệp vụ, không có nhóm cột nào chỉ một tỉnh dùng, và chia dọc \ma{visit} sẽ buộc Q1 phải nối lại các mảnh. \textbf{Sao chép \ma{hospital} và \ma{drug}} vì hai bảng nhỏ và gần như chỉ đọc: ba bản sao thêm chỉ tốn 1.590 dòng (0,33\%). Đổi lại, thêm một bệnh viện mới phải ghi ở cả bốn trạm.
+
+\subsection{Cấp phát}
+\ma{tayninh} (trung tâm) và \ma{dongnai} đặt ở máy A; \ma{hcm} và \ma{cantho} đặt ở máy B. Máy A còn chạy CSDL đối chứng và hai giao diện, nên chỉ nhận thêm mảnh nhỏ nhất là \ma{dongnai}. Bốn trạm chia thành 217.708 dòng ở máy A và 260.767 dòng ở máy B (45,5\% và 54,5\%). Cách đặt này còn cho phép so sánh một trạm cùng máy với hai trạm ở máy khác khi giải thích N3. Đổi lại, nếu cả máy B ngừng thì hệ mất hai trạm cùng lúc; khi đó Q1 vẫn chạy, còn Q2--Q5 phải chờ máy B trở lại.
+
+\subsection{Khoá chính duy nhất trên toàn hệ}
+\ma{PRIMARY KEY} ở mỗi trạm chỉ chống trùng trong trạm đó. Nhóm cấp cho mỗi trạm một dải số riêng, từ $s\cdot10^6+1$ đến $s\cdot10^6+999.999$, với $s=1,2,3,4$ lần lượt cho \ma{tayninh}, \ma{hcm}, \ma{cantho}, \ma{dongnai}. Ba cơ chế cùng bảo vệ khoá:
+\begin{itemize}
+\item \textbf{sequence cục bộ} chống trùng khi nhiều phiên cùng chèn vào một trạm;
+\item \textbf{dải số rời nhau} chống trùng giữa các trạm mà không trạm nào phải hỏi trạm khác, nên một trạm ngừng thì các trạm còn lại vẫn thêm dòng được;
+\item \textbf{CHECK} chặn mã gõ tay nằm ngoài dải.
+\end{itemize}
+Nhóm không dùng sequence chung ở trung tâm vì khi trung tâm ngừng thì không trạm nào thêm được dòng, và không dùng UUID vì phải đổi kiểu cột, điều đề không cho phép.
+
+\subsection{Khoá ngoại và ràng buộc CHECK}
+Cả 9 khoá ngoại đều có cha và con cùng trạm, nên khai báo được bằng \ma{FOREIGN KEY} thật. Mỗi trạm có thêm ba loại CHECK:
+\begin{itemize}
+\item \textbf{CHECK mảnh} trên \ma{patient}: \ma{home\_province} phải bằng tên trạm.
+\item \textbf{CHECK dải khoá} trên \ma{patient}, \ma{visit}, \ma{prescription}.
+\item \textbf{CHECK jsonb} trên \ma{visit}: \ma{result} phải có đủ khoá của chuyên khoa tương ứng, ví dụ \ma{cardio} cần \ma{bp\_systolic}, \ma{bp\_diastolic}, \ma{heart\_rate}, \ma{ecg}.
+\end{itemize}
+Bảng dẫn xuất không có cột tỉnh nên không đặt được CHECK mảnh. Khoá ngoại làm thay việc này: \ma{visit} chỉ trỏ được tới bệnh nhân có ở trạm, mà bệnh nhân ở trạm đã bị CHECK đúng tỉnh. Khi thử ghi lượt khám của một bệnh nhân Cần Thơ vào \ma{hcm}, PostgreSQL từ chối với lỗi \ma{visit\_patient\_id\_fkey}.
+
+\textbf{Giới hạn.} CHECK không so được hai bảng với nhau. Việc \ma{visit.result} khớp với các bảng quan hệ dựa vào giao diện ghi cả hai trong một giao dịch, và được kiểm lại bằng \ma{make check}.
+
+\subsection{Ba quy tắc đúng đắn}
+\textbf{Đầy đủ và rời nhau:} \ma{home\_province} chỉ nhận bốn giá trị, mỗi giá trị ứng với đúng một trạm; bảng con thừa hưởng tính chất này qua khoá ngoại. \textbf{Tái tạo được:} mỗi bảng bị chia có một khung nhìn (ví dụ \ma{all\_visit}) là \ma{UNION ALL} của bốn mảnh. \ma{make check} kiểm cả ba quy tắc trên dữ liệu thật bằng cách so từng dòng của 8 bảng bị chia với CSDL đối chứng, đếm khoá trùng trên toàn hệ và đếm dòng mồ côi của 9 khoá ngoại.
+
+\section{Triển khai, giao diện và dashboard}
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\footnotesize,>=Latex,
+  s/.style={draw=ttu,fill=nhat,rounded corners=2pt,minimum width=33mm,minimum height=7mm,align=center},
+  u/.style={draw=black!50,fill=white,rounded corners=2pt,minimum width=33mm,minimum height=7mm,align=center},
+  m/.style={draw=black!45,dashed,rounded corners=4pt,inner sep=7pt}]
+\node[u](en){Nhập liệu :8080};
+\node[u,below=4mm of en](da){Dashboard :8090};
+\node[u,below=4mm of da](ref){Đối chứng \ma{ref} :5437};
+\node[s,right=10mm of en](tn){\textbf{\ma{tayninh}} :5433\\trung tâm};
+\node[s,below=10.5mm of tn](dn){\ma{dongnai} :5436};
+\node[m,fit=(en)(ref)(tn)(dn),label={[font=\footnotesize\bfseries]above:Máy A (macOS)}]{};
+\node[s,right=38mm of tn](hc){\ma{hcm} :5434};
+\node[s,right=38mm of dn](ct){\ma{cantho} :5435};
+\node[m,fit=(hc)(ct),label={[font=\footnotesize\bfseries]above:Máy B (Windows)}]{};
+\draw[->,ttu,thick](tn)--node[above,font=\scriptsize]{postgres\_fdw}(hc);
+\draw[->,ttu,thick](tn.east)++(0,-1.5mm)--(ct.north west);
+\draw[->,ttu,thick](tn)--(dn);
+\end{tikzpicture}
+\caption{Sơ đồ triển khai. Giao diện nhập liệu và dashboard nối thẳng tới từng trạm, không qua \ma{postgres\_fdw} (không vẽ để hình gọn).}\label{fig:trienkhai}
+\end{figure}
+
+Mỗi trạm là một container PostgreSQL~18. Địa chỉ các máy khai báo một lần trong \ma{deploy.toml}; mỗi máy tự bật trạm của mình bằng \ma{make up MACHINE=A} hoặc \ma{MACHINE=B}, theo khuôn của Phụ lục~B Tập~2~\cite{th}. Đổi sang mạng khác, chẳng hạn điểm phát Wi-Fi của điện thoại, chỉ cần sửa hai dòng IP trong file này.
+
+\textbf{Giao diện nhập liệu} (Hình~\ref{fig:nhap}). Người dùng chọn tỉnh cư trú, và hệ ghi thẳng vào trạm đó. Đổi chuyên khoa thì biểu mẫu hiện đúng các trường của loại jsonb. Dòng \ma{visit}, bản quan hệ và đơn thuốc được ghi trong \textbf{một giao dịch}, nên lỗi ở bất kỳ bước nào cũng huỷ toàn bộ. Kết quả ghi rõ trạm, máy, mã vừa cấp và lượt khám có liên vùng hay không. Nếu trạm đích mất kết nối, giao diện báo lỗi và \textbf{không ghi sang trạm khác}, vì ghi nhầm trạm sẽ phá quy tắc phân mảnh. Nút \emph{Thêm ngẫu nhiên N dòng} chia đều cho các trạm được chọn.
+
+\begin{figure}[H]\centering
+\begin{subfigure}[c]{0.47\textwidth}\includegraphics[width=\linewidth]{hinh/nhap-lieu.png}\caption{Bệnh nhân TP.HCM khám mắt tại Tây Ninh}\end{subfigure}\hfill
+\begin{subfigure}[c]{0.5\textwidth}\includegraphics[width=\linewidth]{hinh/ghi-thanh-cong.png}\caption{Ghi thành công vào \ma{hcm}, có đánh dấu liên vùng}\vspace{6pt}\includegraphics[width=\linewidth]{hinh/ghi-loi.png}\caption{Trạm \ma{hcm} đang tắt: báo lỗi, không ghi nơi khác}\end{subfigure}
+\caption{Giao diện nhập liệu.}\label{fig:nhap}
+\end{figure}
+
+\textbf{Dashboard} (Hình~\ref{fig:dash}) đọc thẳng từng trạm mỗi giây và chuyển một trạm sang đỏ khi quá 2~giây không đọc được. Mỗi ô ghi máy, IP, trạng thái và số dòng của mười bảng. Bên dưới là bảng so tổng bốn trạm với CSDL đối chứng. Khi một trạm mất kết nối, dashboard giữ số đếm cũ kèm ghi chú và để trống cột tổng, tránh hiểu nhầm là mất dữ liệu.
+
+\begin{figure}[!htb]\centering
+\includegraphics[width=\textwidth]{hinh/dashboard.png}
+\caption{Dashboard khi tắt trạm \ma{hcm}: ô chuyển đỏ, nhật ký ghi thời điểm mất kết nối. Các sự kiện trước đó là dữ liệu nhập ở thao tác D7, gồm lượt khám ở Hình~\ref{fig:nhap}.}\label{fig:dash}
+\end{figure}
+
+\section{Nạp dữ liệu và đối chiếu}
+Bộ sinh của giảng viên chạy với \ma{-{}-size lab}, không sửa. \ma{make load} nạp toàn bộ CSV vào CSDL đối chứng \ma{ref}, rồi trích từng mảnh từ \ma{ref} sang trạm tương ứng và thêm CHECK, sequence. Bảng~\ref{tab:doichieu} đối chiếu với \ma{summary.json}.
+
+\begin{table}[H]\centering\small
+\caption{Số dòng trong \ma{summary.json} so với hệ đã nạp}\label{tab:doichieu}
+\begin{tabular}{@{}lrrr@{\hspace{2.2em}}lrrr@{}}
+\toprule
+Bảng & summary & \ma{ref} & 4 trạm & Bảng & summary & \ma{ref} & 4 trạm \\ \midrule
+\ma{patient} & 20.000 & 20.000 & 20.000 & \ma{visit\_eye\_diagnosis} & 56.118 & 56.118 & 56.118 \\
+\ma{visit} & 80.000 & 80.000 & 80.000 & \ma{visit\_blood} & 15.989 & 15.989 & 15.989 \\
+\ma{prescription} & 200.000 & 200.000 & 200.000 & \ma{visit\_blood\_test} & 40.237 & 40.237 & 40.237 \\
+\ma{visit\_cardio} & 35.943 & 35.943 & 35.943 & \ma{hospital} & 30 & 30 & 30 mỗi trạm \\
+\ma{visit\_eye} & 28.068 & 28.068 & 28.068 & \ma{drug} & 500 & 500 & 500 mỗi trạm \\ \bottomrule
+\end{tabular}
+\end{table}
+
+Số bệnh nhân theo tỉnh (6.819 / 7.172 / 3.683 / 2.326) và số lượt liên vùng (5.724) cũng khớp \ma{summary.json}.
+
+\section{Cách chạy và kết quả demo}
+Trên máy B: \ma{make up MACHINE=B}. Trên máy A: \ma{make setup} một lần, rồi \ma{make all}. Lệnh này lần lượt bật trạm, chờ mọi trạm sẵn sàng, sinh dữ liệu, nạp, tạo liên kết, kiểm tra và đo. Hướng dẫn đầy đủ có trong \ma{README.md}.
+
+\begin{table}[H]\centering\small
+\caption{Kết quả tám thao tác demo}\label{tab:demo}
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+Mã & Thao tác & Kết quả \\ \midrule
+D1 & \ma{make all} & 66 giây (dữ liệu và image có sẵn), đủ 4 trạm, số dòng mỗi mảnh khớp Bảng~\ref{tab:n1} \\
+D2 & \ma{make check} & 124 PASS, 0 FAIL \\
+D3 & Q1, Q2 & khớp đối chứng; Q1 không có Foreign Scan \\
+D4 & Q3 & 1.436 lượt, chạm 4 trạm \\
+D5 & Q4, Q5 & cùng 7.516 bệnh nhân \\
+D6 & \ma{make delay-on}, chạy Q1--Q3 & Q1 không đổi, Q2 tăng 402 ms, Q3 tăng 485 ms (Bảng~\ref{tab:n3}) \\
+D7 & nhập vào \ma{hcm}, nhập liên vùng, 100 dòng ngẫu nhiên & đúng trạm, đúng dải mã; dòng liên vùng làm Q3 tăng từ 1.436 lên 1.437 lượt; \ma{make check} 119 PASS, 0 FAIL, 5 SKIP \\
+D8 & tắt rồi bật \ma{hcm} & ô đỏ, nhập liệu báo lỗi sau 3 giây; Q1 vẫn chạy, Q2 báo lỗi sau khoảng 4 giây; bật lại thì Q2 trả đủ 4 dòng \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+D1--D8 chạy trên hai máy ngày 24/12/2026. Năm phép SKIP ở D7 là phép so Q1--Q5 với \ma{ref}: hệ đã có dòng mới còn \ma{ref} thì không, nên \ma{make check} bỏ qua chúng. Lần thử D8 đầu tiên, Q2 treo hơn 2 phút mới báo lỗi, vì Docker trên máy B bỏ gói tin thay vì từ chối kết nối. Nhóm đặt \ma{tcp\_user\_timeout} 3 giây cho liên kết \ma{postgres\_fdw}; \ma{connect\_timeout} đã thử nhưng không có tác dụng.
+
+\section{Kết quả và giải thích N1--N5}
+Mọi số thời gian đo ngày 24/12/2026 trên hai máy, nối qua Wi-Fi và NetBird (khứ hồi nền khoảng 6~ms). Mỗi lượt đo chạy 5 lần và bỏ lần đầu; nhóm đo bốn lượt rồi lấy trung vị của 16 lần còn lại. Riêng thời gian từng nút trong \ma{EXPLAIN} lấy từ một lần chạy. Số liệu gốc nằm trong thư mục \ma{results/}.
+
+\subsection{N1 — Số dòng mỗi mảnh}
+\begin{table}[H]\centering\small
+\caption{Số dòng mỗi mảnh; tổng bốn mảnh bằng CSDL đối chứng}\label{tab:n1}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & \ma{tayninh} & \ma{hcm} & \ma{cantho} & \ma{dongnai} & Tổng \\ \midrule
+Tỉ lệ trong đề & 34\% & 36\% & 18\% & 12\% & 100\% \\
+\ma{patient} & 6.819 (34,1\%) & 7.172 (35,9\%) & 3.683 (18,4\%) & 2.326 (11,6\%) & 20.000 \\
+\ma{visit} & 26.907 (33,6\%) & 28.697 (35,9\%) & 14.936 (18,7\%) & 9.460 (11,8\%) & 80.000 \\
+\ma{prescription} & 67.213 (33,6\%) & 71.622 (35,8\%) & 37.379 (18,7\%) & 23.786 (11,9\%) & 200.000 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+Mảnh lệch nhau vì tỉnh cư trú được bốc theo tỉ lệ dân số của đề; mảnh \ma{hcm} lớn gấp 3,1 lần \ma{dongnai}. \ma{visit} và \ma{prescription} lệch theo cùng tỉ lệ vì chúng đi theo bệnh nhân. Nhóm không cân bằng lại: chuyển bệnh nhân sang trạm khác sẽ vi phạm yêu cầu mỗi trạm giữ dữ liệu của vùng mình, và làm Q1 không còn chạy trọn ở một trạm.
+
+\subsection{N2 — Số trạm mỗi truy vấn chạm}
+\begin{table}[H]\centering\small
+\caption{Đọc từ \ma{EXPLAIN (ANALYZE, VERBOSE)}}\label{tab:n2}
+\begin{tabularx}{\textwidth}{@{}l c c Y r@{}}
+\toprule
+ & Trạm & Foreign Scan & Phần việc đẩy xuống trạm xa & Dòng về từ \ma{hcm}/\ma{cantho}/\ma{dongnai} \\ \midrule
+Q1 & 1 & 0 & không có & — \\
+Q2 & 4 & 3 & nối bảng, tính tổng, lọc năm 2025 & 1 / 1 / 1 \\
+Q3 & 4 & 3 & lọc ngày và danh sách bệnh viện Tây Ninh & 43 / 17 / 17 \\
+Q4 & 4 & 3 & chỉ lọc \ma{specialty = 'cardio'} & 12.787 / 6.814 / 4.210 \\
+Q5 & 4 & 3 & nối bảng, lấy max theo bệnh nhân, lọc $\geq 140$ & 2.736 / 1.424 / 884 \\ \bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Q3} lấy danh sách bệnh viện Tây Ninh từ bản sao \ma{hospital} tại chỗ rồi gửi sang trạm xa dưới dạng \ma{hospital\_id = ANY(\$1)}. Vì vậy chỉ 77 dòng cần thiết đi qua mạng.
+
+\textbf{Q4 và Q5} trả cùng kết quả nhưng tốn mạng rất khác nhau. Điều kiện \ma{(result->>'bp\_systolic')::int >= 140} của Q4 không được đẩy xuống, nên 23.811 dòng jsonb phải về trung tâm rồi mới lọc. Q5 đọc bảng quan hệ và chỉ nhận về 5.044 dòng.
+
+\textbf{Q2 và Q5 gộp hai giai đoạn.} Mỗi trạm có sẵn một khung nhìn tính phần của mình, trung tâm chỉ ghép kết quả. Nếu để trung tâm tự nối bảng từ xa, Q2 mất 1.050~ms; dùng khung nhìn còn 208~ms. Tuỳ chọn \ma{use\_remote\_estimate} không thay được khung nhìn: Q2 vẫn mất 916~ms, và lên 5,2~giây khi mạng trễ 30~ms vì trung tâm phải hỏi trạm xa ngay lúc lập kế hoạch.
+
+\subsection{N3 — Thời gian khi không trễ và khi trễ 30 ms}
+\begin{figure}[H]
+\begin{minipage}[c]{0.44\textwidth}\centering\small
+\captionof{table}{Trung vị thời gian (ms) trên hai máy}\label{tab:n3}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & Trễ 0 & Trễ 30 & Tăng \\ \midrule
+Q1 & 2,4 & 2,3 & $\approx 0$ \\
+Q2 & 222,4 & 624,7 & +402 \\
+Q3 & 82,1 & 566,9 & +485 \\ \midrule
+Q4 & 321,8 & 757,8 & +436 \\
+Q5 & 95,0 & 564,1 & +469 \\ \bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.54\textwidth}\centering
+\begin{tikzpicture}
+\begin{axis}[width=\linewidth,height=5cm,xlabel={Số trạm xa Q3 chạm},ylabel={Tăng thêm (ms)},
+ xtick={0,1,2,3},ymin=0,ymax=600,xmin=-0.15,xmax=3.3,axis lines=left,ymajorgrids,grid style={black!10},
+ tick label style={font=\footnotesize},label style={font=\footnotesize},legend style={font=\footnotesize,draw=none,fill=none,at={(0.03,0.97)},anchor=north west},legend cell align=left]
+\addplot[ttu,thick,mark=*] coordinates {(0,0)(1,212)(2,380)(3,519)};\addlegendentry{đo được}
+\addplot[cam,thick,dashed,mark=o,mark options=solid] coordinates {(0,0)(1,175)(2,315)(3,455)};\addlegendentry{$(4n+1)\times 35$}
+\end{axis}
+\end{tikzpicture}
+\captionof{figure}{Q3 với 0--3 trạm xa}\label{fig:n3}
+\end{minipage}
+\end{figure}
+
+\textbf{Q1 không đổi} vì không gửi gì qua mạng.
+
+\textbf{Số vòng khứ hồi quyết định mức tăng, không phải số dòng.} Q2 nhận 3 dòng, Q3 nhận 77 dòng, Q5 nhận 5.044 dòng, nhưng cả ba cùng tăng 400--485~ms. Nhóm bật log ở trạm \ma{hcm} và thấy mỗi lần chạy Q3, trạm này nhận đúng năm lệnh: \ma{START TRANSACTION}, \ma{DECLARE CURSOR}, \ma{FETCH}, \ma{CLOSE}, \ma{COMMIT}. Tuỳ chọn \ma{async\_capable} chỉ cho bước \ma{FETCH} chạy song song giữa các trạm; bốn lệnh còn lại đi lần lượt từng trạm. Với $n \geq 1$ trạm xa, số vòng là $4n+1$, nên ba trạm cần 13 vòng.
+
+\textbf{Mỗi vòng thực tế tăng 35~ms, không phải 30~ms.} Nhóm đo riêng câu \ma{SELECT 1} khi tắt và bật trễ: \ma{hcm} từ 5,9 lên 40,7~ms, \ma{cantho} từ 5,9 lên 40,7~ms, \ma{dongnai} từ 0,2 lên 35,1~ms. Trạm cùng máy cũng tăng 35~ms, nên phần dư 5~ms đến từ bộ tạo trễ trên máy A, không phải từ mạng giữa hai máy. Mô hình vì vậy dự đoán $13 \times 35 = 455$~ms, gần với mức tăng của Q3, Q4 và Q5 (436--485~ms). Q2 tăng ít hơn (402~ms), có thể vì trung tâm tính phần của mình (khoảng 50~ms) trong lúc chờ \ma{FETCH}.
+
+\textbf{Mức tăng theo số trạm xa.} Hình~\ref{fig:n3} cho Q3 hỏi lần lượt 0, 1, 2, 3 trạm xa: mỗi trạm thêm vào làm Q3 chậm thêm 140--210~ms, đúng xu hướng của mô hình. Số đo cao hơn mô hình 14--21\%. Để tách phần chênh này, ngày 25/12/2026 nhóm cho Q3 đi qua 1, 2, 3 liên kết cùng trỏ về \ma{dongnai}, tức không rời máy A. Q3 tăng 172, 306 và 438~ms, còn mô hình với vòng đo được cùng lúc (33,9~ms) cho 170, 305 và 441~ms: lệch dưới 2\%. Vậy cách đếm $4n+1$ vòng là đúng, và phần chênh chỉ xuất hiện khi đi qua đường nối sang máy B, nơi độ trễ Wi-Fi có lúc vọt lên hơn 90~ms. Nhóm chưa tách tiếp được phần của Wi-Fi, NetBird và Docker trên Windows.
+
+\textbf{Trạm cùng máy so với trạm máy khác.} Khi không thêm trễ, nút Foreign Scan của Q3 mất 0,3--1,5~ms ở \ma{dongnai} (cùng máy A), so với 7,0--10,7~ms ở \ma{hcm} và 7,3--8,7~ms ở \ma{cantho} (máy B) qua bốn lần \ma{EXPLAIN}. Khi bật trễ, \ma{dongnai} cũng bị cộng trễ vì bộ lọc áp theo cổng, nên phép so sánh này chỉ có nghĩa ở mức trễ 0.
+
+\subsection{N4 — Tỉ lệ dòng liên vùng}
+\begin{table}[H]\centering\small
+\caption{Lượt khám liên vùng tại mỗi trạm}\label{tab:n4}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & \ma{tayninh} & \ma{hcm} & \ma{cantho} & \ma{dongnai} & Tổng \\ \midrule
+Lượt liên vùng & 1.974 & 2.041 & 1.049 & 660 & 5.724 \\
+Tỉ lệ & 7,34\% & 7,11\% & 7,02\% & 6,98\% & 7,16\% \\
+Khám tại Tây Ninh, tháng 3/2026 (Q3) & 1.359 & 43 & 17 & 17 & 1.436 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+Q3 hỏi theo \emph{bệnh viện}, còn dữ liệu nằm theo \emph{tỉnh cư trú}. Người TP.HCM khám ở Tây Ninh có hồ sơ tại \ma{hcm}, nên Q3 phải lấy 77 lượt (5,4\%) từ ba trạm xa.
+
+\textbf{Nếu tỉ lệ tăng lên 30\%} (nhóm ước tính, không đo): số dòng Q3 lấy từ xa tăng từ 77 lên khoảng 300--320. Thời gian Q3 gần như không đổi, vì từng đó dòng vẫn vừa trong một lần \ma{FETCH} (10.000 dòng) và số vòng khứ hồi giữ nguyên. Q1 vẫn chạy trọn ở \ma{tayninh}. Ảnh hưởng lớn hơn nằm ở việc ghi: nếu bệnh viện nhập liệu tại chỗ, 30\% lượt khám phải ghi sang trạm tỉnh khác, và khi một trạm ngừng thì nhiều bệnh viện ngoài tỉnh bị ảnh hưởng hơn.
+
+\subsection{N5 — Dung lượng jsonb so với bản quan hệ}
+\begin{table}[H]\centering\small
+\caption{Dung lượng và thời gian tìm \ma{result @> '\{"ecg":\{"rhythm":"afib"\}\}'} (2.154 dòng khớp)}\label{tab:n5}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Cách lưu & Dung lượng (MB) & So với bản quan hệ & Thời gian tìm (ms) \\ \midrule
+5 bảng quan hệ (gồm khoá chính) & 13,55 & — & — \\
+Cột jsonb, không GIN & 13,23 & $-2,4\%$ & 10,11 \\
+Cột jsonb + GIN \ma{jsonb\_ops} & 16,23 & $+19,8\%$ & 1,51 \\
+Cột jsonb + GIN \ma{jsonb\_path\_ops} & 15,74 & $+16,1\%$ & 1,18 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Hai cách lưu gần bằng nhau} vì mỗi bên có một chi phí riêng. Jsonb lặp lại tên khoá trong cả 80.000 dòng. Bản quan hệ tách thành 176.355 dòng, mỗi dòng có phần đầu 24 byte, thêm năm chỉ mục khoá chính. Phép so này nghiêng nhẹ về jsonb: số của jsonb chỉ tính riêng cột \ma{result}, còn số của bản quan hệ tính cả bảng lẫn chỉ mục.
+
+\textbf{GIN đổi dung lượng lấy tốc độ.} Chỉ mục thêm 2,5--3,0~MB và giúp tìm nhanh hơn khoảng 7--9 lần. \ma{jsonb\_path\_ops} nhỏ hơn 16\% vì chỉ lưu mã băm của đường dẫn kèm giá trị, đổi lại không tìm được theo tên khoá. GIN không giúp được Q4, vì Q4 so sánh khoảng ($\geq 140$) chứ không tìm khớp; với loại câu hỏi này, bản quan hệ phù hợp hơn.
+
+\section{Phân công}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\textwidth}{@{}l Y l@{}}
+\toprule
+Thành viên & Phần việc & Demo và số liệu \\ \midrule
+Hồ Thị Yến Oanh & Thiết kế phân tán, lược đồ, ràng buộc, nạp dữ liệu, kiểm tra & D1, D2, N1 \\
+Võ Quốc Huy & Liên kết trạm, truy vấn Q1--Q5, đo hiệu năng & D3--D6, N2, N3 \\
+Nguyễn Hoài Duy & Giao diện nhập liệu, dashboard, triển khai nhiều máy & D7, D8, N4, N5 \\ \bottomrule
+\end{tabularx}
+\end{table}
+Nhóm có dùng công cụ AI (Claude, Codex) để hỗ trợ viết mã và văn bản; phạm vi sử dụng ghi trong \ma{README.md}.
+
+\begin{thebibliography}{9}\small
+\bibitem{gt} Cao Tiến Dũng, \emph{Giáo trình Hệ cơ sở dữ liệu nâng cao (CS5104)}, Trường Đại học Tân Tạo, lưu hành nội bộ, 2026.
+\bibitem{th} Cao Tiến Dũng, \emph{Giáo trình CS5104, Tập 2 — Hướng dẫn thực hành}, Phụ lục B, và gói mã nguồn \ma{cs5104\_labs}, 2026.
+\bibitem{fdw} PostgreSQL Global Development Group, \emph{PostgreSQL 18 Documentation: postgres\_fdw}. \url{https://www.postgresql.org/docs/18/postgres-fdw.html}
+\bibitem{gin} PostgreSQL Global Development Group, \emph{PostgreSQL 18 Documentation: JSON Types — jsonb Indexing}. \url{https://www.postgresql.org/docs/18/datatype-json.html}
+\end{thebibliography}
+
+\end{document}

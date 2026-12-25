@@ -57,6 +57,10 @@ Giáo trình CS5104 (224 tr., Đ.H. Tân Tạo; dựa Özsu & Valduriez 2020). T
 
 # Decisions
 ## Đã chốt
+- [2026-12-25] Tách phần Q3 chênh 14–21%: Q3 qua 1/2/3 liên kết tạm cùng trỏ về dongnai (không rời máy A) tăng 172/306/438 ms, mô hình (4n+1) × 33,9 = 170/305/441 → lệch < 2%. Phần chênh nằm ở đường nối sang máy B; chưa tách tiếp Wi-Fi / NetBird / Docker Windows. Số: `results/n3_tach.csv`.
+- [2026-12-24] FDW đặt `tcp_user_timeout 3000` (`scripts/link.sh`). Lý do: tắt hcm trên Windows thì Docker bỏ gói im lặng, Q2 treo > 2 phút ở PostgresFdwConnect; `connect_timeout` thử không ăn. Sau khi đặt: Q2 báo lỗi sau ~4 s. D8 trên 2 máy đạt.
+- [2026-12-24] Đo lại trên 2 máy (Wi-Fi + NetBird, RTT nền ~6 ms): `make all` 66 s, 124 PASS; D7 xong 119 PASS / 5 SKIP. N3 (trung vị 4 lượt): Q1 2,4→2,3; Q2 222→625; Q3 82→567; Q4 322→758; Q5 95→564 ms. Một vòng đo được tăng 35 ms chứ không phải 30 (cả trạm cùng máy), nên mô hình là 13 × 35 = 455 ms. Báo cáo và slide dùng bộ số này thay số lab 17/11.
+- [2026-12-24] Chạy 2 máy: A (Mac) = tayninh, dongnai, ref, giao diện, dashboard; B (Windows) = hcm, cantho. Bỏ máy C. Lý do: nhóm chỉ dùng 2 máy, đề yêu cầu ≥ 2. Chia 217.708/260.767 dòng (PA3); PA2 cân hơn (249.861/228.614) nhưng máy A đã gánh thêm ref và 2 giao diện. Số thời gian N3 cũ đo ở lab 3 máy, cần đo lại trên 2 máy cùng LAN.
 - [2026-11-16] Không chia dọc — 4 vùng đồng nhất (cùng nghiệp vụ, specialty 45/35/20 như nhau mọi tỉnh, generate.py:155); không nhóm cột nào thuộc riêng vùng; chia dọc làm Q1 phải join mảnh. jsonb ↔ 5 bản quan hệ là 2 cách lưu do đề cho, không phải mảnh dọc.
 - [2026-11-16] patient: ngang chính theo home_province (4 mảnh: 6819/7172/3683/2326).
 - [2026-11-16] visit: ngang dẫn xuất theo patient (qua patient_id) — Q1 chạy trọn 1 trạm; khớp bối cảnh "hồ sơ tại tỉnh cư trú". Hệ quả: 5724 visit (7,16%) liên vùng, Q3 phải hỏi 4 trạm.

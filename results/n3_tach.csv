@@ -1,0 +1,13 @@
+# Tach phan chenh cua Q3. Do 2026-12-25, 5 luot x 5 lan, tre 0/30 ms xen ke. khong_wifi_nK: K lien ket tam cung tro ve dongnai (cung may A). hcm/cantho hom nay qua VPN khac mang (RTT nen ~85 ms, nhieu), khong dung de ket luan.
+phep_do,n,trungvi_tre0,trungvi_tre30,tang_trungvi,tang_trungbinh
+khong_wifi_n1,25,7.8,179.6,171.8,172.0
+khong_wifi_n2,25,9.4,315.5,306.2,307.1
+khong_wifi_n3,25,10.7,448.3,437.6,437.8
+hcm_n1,25,522.3,647.9,125.6,149.3
+cantho_n1,25,513.5,650.5,137.0,163.4
+vong_dongnai,100,0.2,34.2,33.9,33.8
+chuoi5_dongnai,25,1.6,170.8,169.2,168.1
+vong_hcm,100,85.7,121.7,36.0,38.4
+chuoi5_hcm,25,502.6,652.2,149.6,185.7
+vong_cantho,100,85.3,121.0,35.7,37.6
+chuoi5_cantho,25,454.1,645.3,191.3,173.2
